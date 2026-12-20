@@ -1,0 +1,220 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Hotel Management</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css"
+          rel="stylesheet">
+</head>
+<body>
+
+<!-- Navigation -->
+<nav class="navbar navbar-expand navbar-dark bg-primary">
+    <div class="container">
+        <span class="navbar-brand">Hotel Manager</span>
+        <div class="navbar-nav">
+            <a class="nav-link {{ 'active' if request.endpoint in ('index', 'add_booking', 'update_booking') }}"
+               href="{{ url_for('index') }}">Bookings</a>
+            <a class="nav-link {{ 'active' if request.endpoint == 'dashboard' }}"
+               href="{{ url_for('dashboard') }}">Dashboard</a>
+        </div>
+    </div>
+</nav>
+
+<div class="container py-4">
+    <h1 class="h3 mb-4">Bookings</h1>
+
+    <!-- Flash messages -->
+    {% with messages = get_flashed_messages(with_categories=true) %}
+        {% for category, message in messages %}
+            <div class="alert alert-{{ category }} py-2">{{ message }}</div>
+        {% endfor %}
+    {% endwith %}
+
+    <!-- Add / Edit form -->
+    <div class="card mb-4">
+        <div class="card-header">{{ "Edit Booking" if edit_id else "New Booking" }}</div>
+        <div class="card-body">
+            <form method="post"
+                  action="{{ url_for('update_booking', booking_id=edit_id, **args) if edit_id else url_for('add_booking') }}"
+                  class="row g-2 align-items-start">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+
+                <div class="col-md-4">
+                    <label class="form-label small mb-1" for="guest_name">Guest name</label>
+                    <input type="text" id="guest_name" name="guest_name"
+                           class="form-control {{ 'is-invalid' if errors.guest_name }}"
+                           value="{{ form.guest_name }}" minlength="2" maxlength="100" required
+                           pattern="[\p{L} .'\-]{2,100}"
+                           title="Letters, spaces, . ' and - only (2-100 characters)">
+                    {% if errors.guest_name %}<div class="invalid-feedback">{{ errors.guest_name }}</div>{% endif %}
+                </div>
+
+                <div class="col-md-4">
+                    <label class="form-label small mb-1" for="email">Email</label>
+                    <input type="email" id="email" name="email"
+                           class="form-control {{ 'is-invalid' if errors.email }}"
+                           value="{{ form.email }}" maxlength="100" required>
+                    {% if errors.email %}<div class="invalid-feedback">{{ errors.email }}</div>{% endif %}
+                </div>
+
+                <div class="col-md-4">
+                    <label class="form-label small mb-1" for="phone">Phone</label>
+                    <input type="tel" id="phone" name="phone"
+                           class="form-control {{ 'is-invalid' if errors.phone }}"
+                           value="{{ form.phone }}" maxlength="18" required
+                           pattern="\+?[0-9 \-]{10,18}"
+                           title="10 to 15 digits, optional leading +">
+                    {% if errors.phone %}<div class="invalid-feedback">{{ errors.phone }}</div>{% endif %}
+                </div>
+
+                <div class="col-md-3">
+                    <label class="form-label small mb-1" for="room_type">Room type</label>
+                    <select id="room_type" name="room_type"
+                            class="form-select {{ 'is-invalid' if errors.room_type }}" required>
+                        <option value="">Select room</option>
+                        {% for name, r in rooms.items() %}
+                            <option value="{{ name }}" {{ 'selected' if form.room_type == name }}>
+                                {{ name }} (Rs. {{ "{:,}".format(r.rate) }}/night, max {{ r.capacity }})
+                            </option>
+                        {% endfor %}
+                    </select>
+                    {% if errors.room_type %}<div class="invalid-feedback">{{ errors.room_type }}</div>{% endif %}
+                </div>
+
+                <div class="col-md-2">
+                    <label class="form-label small mb-1" for="guests">Guests</label>
+                    <input type="number" id="guests" name="guests"
+                           class="form-control {{ 'is-invalid' if errors.guests }}"
+                           value="{{ form.guests }}" min="1" max="5" required>
+                    {% if errors.guests %}<div class="invalid-feedback">{{ errors.guests }}</div>{% endif %}
+                </div>
+
+                <div class="col-md-3">
+                    <label class="form-label small mb-1" for="check_in">Check-in</label>
+                    <input type="date" id="check_in" name="check_in"
+                           class="form-control {{ 'is-invalid' if errors.check_in }}"
+                           value="{{ form.check_in }}" {% if not edit_id %}min="{{ today }}"{% endif %} required>
+                    {% if errors.check_in %}<div class="invalid-feedback">{{ errors.check_in }}</div>{% endif %}
+                </div>
+
+                <div class="col-md-3">
+                    <label class="form-label small mb-1" for="check_out">Check-out</label>
+                    <input type="date" id="check_out" name="check_out"
+                           class="form-control {{ 'is-invalid' if errors.check_out }}"
+                           value="{{ form.check_out }}" required>
+                    {% if errors.check_out %}<div class="invalid-feedback">{{ errors.check_out }}</div>{% endif %}
+                </div>
+
+                <div class="col-12 d-flex gap-2 align-items-center">
+                    {% if edit_id %}
+                        <button type="submit" class="btn btn-success">Update booking</button>
+                        <a href="{{ url_for('index', **args) }}" class="btn btn-secondary">Cancel</a>
+                    {% else %}
+                        <button type="submit" class="btn btn-primary">Add booking</button>
+                    {% endif %}
+                    <span class="text-muted small">
+                        Total cost = nights x room rate, calculated automatically when you save.
+                    </span>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Search + filter -->
+    <form method="get" class="row g-2 mb-3">
+        <div class="col-md-6">
+            <input type="text" name="q" value="{{ q }}" class="form-control"
+                   maxlength="100" placeholder="Search guest name, email or phone">
+        </div>
+        <div class="col-md-3">
+            <select name="room_type" class="form-select">
+                <option value="">All room types</option>
+                {% for name in rooms %}
+                    <option value="{{ name }}" {{ 'selected' if room_type == name }}>{{ name }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div class="col-md-3 d-grid gap-2 d-md-flex">
+            <button type="submit" class="btn btn-outline-primary flex-fill">Search</button>
+            <a href="{{ url_for('index') }}" class="btn btn-outline-secondary flex-fill">Reset</a>
+        </div>
+    </form>
+
+    <!-- Bookings table -->
+    <div class="table-responsive">
+        <table class="table table-striped align-middle small">
+            <thead>
+                <tr>
+                    <th>Guest</th>
+                    <th>Contact</th>
+                    <th>Room</th>
+                    <th>Guests</th>
+                    <th>Check-in</th>
+                    <th>Check-out</th>
+                    <th>Nights</th>
+                    <th>Total (Rs.)</th>
+                    <th class="text-end">Actions</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for b in bookings %}
+                <tr>
+                    <td>{{ b.guest_name }}</td>
+                    <td>{{ b.email }}<br>{{ b.phone }}</td>
+                    <td>{{ b.room_type }}</td>
+                    <td>{{ b.guests }}</td>
+                    <td>{{ b.check_in }}</td>
+                    <td>{{ b.check_out }}</td>
+                    <td>{{ b.nights }}</td>
+                    <td class="fw-semibold">{{ "{:,}".format(b.total_cost) }}</td>
+                    <td class="text-end">
+                        <div class="d-flex gap-2 justify-content-end">
+                            <a href="{{ url_for('index', edit=b.id, **args) }}"
+                               class="btn btn-sm btn-outline-primary">Edit</a>
+                            <form method="post"
+                                  action="{{ url_for('delete_booking', booking_id=b.id, **args) }}">
+                                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                                <button type="submit" class="btn btn-sm btn-outline-danger">Delete</button>
+                            </form>
+                        </div>
+                    </td>
+                </tr>
+                {% else %}
+                <tr>
+                    <td colspan="9" class="text-center text-muted py-4">No bookings found.</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+
+    <!-- Pagination -->
+    <div class="d-flex justify-content-between align-items-center">
+        <small class="text-muted">{{ total }} booking(s) &middot; Page {{ page }} of {{ pages }}</small>
+
+        {% if pages > 1 %}
+        <nav>
+            <ul class="pagination pagination-sm mb-0">
+                <li class="page-item {{ 'disabled' if page == 1 }}">
+                    <a class="page-link"
+                       href="{{ url_for('index', q=q or None, room_type=room_type or None, page=page - 1) }}">Previous</a>
+                </li>
+                {% for p in range(1, pages + 1) %}
+                <li class="page-item {{ 'active' if p == page }}">
+                    <a class="page-link"
+                       href="{{ url_for('index', q=q or None, room_type=room_type or None, page=p) }}">{{ p }}</a>
+                </li>
+                {% endfor %}
+                <li class="page-item {{ 'disabled' if page == pages }}">
+                    <a class="page-link"
+                       href="{{ url_for('index', q=q or None, room_type=room_type or None, page=page + 1) }}">Next</a>
+                </li>
+            </ul>
+        </nav>
+        {% endif %}
+    </div>
+</div>
+</body>
+</html>
